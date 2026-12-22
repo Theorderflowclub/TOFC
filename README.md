@@ -12,6 +12,7 @@
 - [Quick Setup](#quick-setup)
 - [Manual Installation Steps](#manual-installation-steps)
 - [Publish posts from an external job](#publish-posts-from-an-external-job)
+- [Publish daily intraday levels XML](#publish-daily-intraday-levels-xml)
 - [Support Server](https://discord.gg/QnWNz2dKCE)
 - [Required Bot Intents](#bot-intents)
 - [Contributing](CONTRIBUTING.md)
@@ -372,6 +373,64 @@ Limits, matching Discord's create-message caps: content 2000 characters, 10 embe
 Each accepted publish and each rejection is logged without the bearer secret, the Discord token, or the message text. Successful lines look like `Publish posted messageId=... channelId=...`. They are written at warn level so they still show when `LOG_LEVEL=warn`.
 
 `/say`, tickets, FAQ replies, `/export-qa`, health checks, and the scheduled jobs are unchanged. `/say` remains a human slash command for plain text.
+
+<a name="publish-daily-intraday-levels-xml"></a>
+
+## Publish daily intraday levels XML
+
+`POST /internal/publish-xml` stores that day's XML in Postgres and posts a Discord message with a **Download Intraday Levels XML** button. The XML is not attached to the public channel message. When a member clicks the button, the bot replies ephemerally with the `.xml` file and records the download.
+
+This uses the same `PUBLISH_SECRET` bearer token and `PUBLISH_ALLOWED_CHANNELS` allowlist as `/internal/publish`. Include the destination channel in `PUBLISH_ALLOWED_CHANNELS`. For the daily levels channel that is `1505682147485155478`.
+
+Daily XML files are stored in Postgres because Railway has no persistent volume. Tables are created automatically on boot (`CREATE TABLE IF NOT EXISTS`) and by `npm run migrate`. `SCHEMA_VERSION` stays at `1`; the new tables are additive and do not replace existing ones.
+
+### JSON publish
+
+```bash
+curl -sS -X POST "$BASE_URL/internal/publish-xml" \
+  -H "Authorization: Bearer $PUBLISH_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "channelId": "1505682147485155478",
+    "sessionDate": "2026-12-22",
+    "content": "The intraday levels for today are ready.",
+    "mentionEveryone": false,
+    "xmlFilename": "intraday-levels-2026-12-22.xml",
+    "xmlContent": "<levels session=\"2026-12-22\"></levels>",
+    "summaryFilename": "intraday-levels-2026-12-22.txt",
+    "summaryContent": "Session summary for members."
+  }'
+```
+
+Multipart uploads are also accepted. Send `channelId`, `sessionDate`, `content`, and `mentionEveryone` as form fields, plus an XML file in `xml` (or `file`) and an optional summary in `summary`. `xmlContent` / `summaryContent` can be sent as form fields instead of files.
+
+A successful response is `201` JSON:
+
+```json
+{
+  "ok": true,
+  "messageId": "123456789012345678",
+  "sessionDate": "2026-12-22",
+  "channelId": "1505682147485155478",
+  "url": "https://discord.com/channels/1126304434901749761/1505682147485155478/123456789012345678"
+}
+```
+
+Re-publishing the same `sessionDate` upserts the stored XML and posts a new Discord message. Older buttons for that date still download the latest stored file.
+
+### Download stats
+
+```bash
+curl -sS "$BASE_URL/internal/xml-downloads?date=2026-12-22" \
+  -H "Authorization: Bearer $PUBLISH_SECRET"
+
+curl -sS "$BASE_URL/internal/xml-downloads" \
+  -H "Authorization: Bearer $PUBLISH_SECRET"
+```
+
+With `?date=YYYY-MM-DD` the response includes `sessionDate`, `totalDownloads`, `uniqueMembers`, and `members` (`discordUserId`, `discordUsername`, `downloadCount`, `firstDownloadedAt`, `lastDownloadedAt`). Without `date`, it returns the last 30 stored days, newest first, with `sessionDate`, `filename`, `uniqueMembers`, and `totalDownloads`.
+
+The bot needs **Attach Files** in the target channel so the ephemeral XML reply can include the file. Optional `summaryFilename` + `summaryContent` (or a `.txt` upload) is attached to the public channel message.
 
 <a name="bot-intents"></a>
 

@@ -30,7 +30,7 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxAuthFailuresPerIp: 20,
 });
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(status, code, message, headers) {
     super(message);
     this.name = 'HttpError';
@@ -40,7 +40,7 @@ class HttpError extends Error {
   }
 }
 
-function httpError(status, code, message, headers) {
+export function httpError(status, code, message, headers) {
   return new HttpError(status, code, message, headers);
 }
 
@@ -101,7 +101,7 @@ export function jumpUrl(guildId, channelId, messageId) {
   return `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
 }
 
-function createWindowLimiter(now, windowMs) {
+export function createWindowLimiter(now, windowMs) {
   const events = [];
 
   function prune(current) {
@@ -137,14 +137,14 @@ function createWindowLimiter(now, windowMs) {
   };
 }
 
-function clientIp(req) {
+export function clientIp(req) {
   const value = req.ip || req.socket?.remoteAddress || '';
   const text = String(value).trim();
   if (!text || text.length > 64 || /[\r\n]/.test(text)) return 'unknown';
   return text;
 }
 
-function writeLog(log, message) {
+export function writeLog(log, message) {
   try {
     log?.warn?.(message);
   } catch {
@@ -152,7 +152,7 @@ function writeLog(log, message) {
   }
 }
 
-function sanitizeText(value) {
+export function sanitizeText(value) {
   return String(value || '')
     .replace(/[\w-]{20,}\.[\w-]{5,}\.[\w-]{20,}/g, '[redacted]')
     .replace(/\s+/g, ' ')
@@ -160,7 +160,7 @@ function sanitizeText(value) {
     .slice(0, 300);
 }
 
-function sendJson(res, status, body, headers) {
+export function sendJson(res, status, body, headers) {
   res.set('Cache-Control', 'no-store');
   if (headers) {
     for (const [name, value] of Object.entries(headers)) {
@@ -170,13 +170,13 @@ function sendJson(res, status, body, headers) {
   res.status(status).json(body);
 }
 
-function discardBody(req) {
+export function discardBody(req) {
   if (!req.readableEnded && !req.destroyed) {
     req.resume();
   }
 }
 
-function parseMentionEveryone(value) {
+export function parseMentionEveryone(value) {
   if (value == null || value === '') return false;
   if (value === true) return true;
   if (value === false) return false;
@@ -188,7 +188,7 @@ function parseMentionEveryone(value) {
   throw httpError(400, 'invalid_mention_everyone', 'mentionEveryone must be true or false.');
 }
 
-function parseContent(value) {
+export function parseContent(value) {
   if (value == null || value === '') return '';
   if (typeof value !== 'string') {
     throw httpError(400, 'invalid_message', 'content must be a string.');
@@ -199,7 +199,7 @@ function parseContent(value) {
   return value.trim() ? value : '';
 }
 
-function parseChannelId(value) {
+export function parseChannelId(value) {
   if (typeof value === 'number') {
     throw httpError(400, 'invalid_channel', 'channelId must be a string. JSON numbers cannot hold a Discord snowflake.');
   }
@@ -525,13 +525,13 @@ function assertAttachmentsExist(refs, files) {
   }
 }
 
-function mediaType(header) {
+export function mediaType(header) {
   if (Array.isArray(header)) return '';
   if (typeof header !== 'string') return '';
   return header.split(';', 1)[0].trim().toLowerCase();
 }
 
-function readRawBody(req, limit) {
+export function readRawBody(req, limit) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
@@ -726,7 +726,7 @@ async function parseRequest(req, limits) {
   throw httpError(415, 'unsupported_media_type', 'Content-Type must be application/json or multipart/form-data.');
 }
 
-async function resolveChannel(client, channelId) {
+export async function resolveChannel(client, channelId) {
   if (!client || typeof client.isReady !== 'function' || !client.isReady()) {
     throw httpError(503, 'bot_not_ready', 'The bot is not connected to Discord yet.');
   }
@@ -786,7 +786,7 @@ async function botMember(channel) {
   return null;
 }
 
-async function assertPermissions(channel, { embeds, files, mentionEveryone }) {
+export async function assertPermissions(channel, { embeds, files, mentionEveryone }) {
   const me = await botMember(channel);
   if (!me) {
     throw httpError(403, 'missing_permissions', 'The bot member is not available in the TOFC server yet.');
@@ -812,7 +812,7 @@ async function assertPermissions(channel, { embeds, files, mentionEveryone }) {
   }
 }
 
-function mapDiscordError(error) {
+export function mapDiscordError(error) {
   const code = error?.code;
   const safe = sanitizeText(error?.message);
   if (error?.name === 'RateLimitError' || error?.status === 429) {
@@ -840,13 +840,13 @@ function mapDiscordError(error) {
   return httpError(502, 'discord_send_failed', 'Discord did not accept the message.');
 }
 
-function rateLimitError(retryAfter) {
+export function rateLimitError(retryAfter) {
   return httpError(429, 'rate_limited', `Too many publish requests. Try again in ${retryAfter} seconds.`, {
     'Retry-After': String(retryAfter),
   });
 }
 
-function authorize(req, config, limiters, limits, ip) {
+export function authorize(req, config, limiters, limits, ip) {
   if (!config.enabled) {
     throw httpError(503, 'publish_disabled', 'Publish endpoint is disabled because PUBLISH_SECRET is not set.');
   }
@@ -869,7 +869,7 @@ function authorize(req, config, limiters, limits, ip) {
   limiters.publish.push(ip);
 }
 
-function assertChannelAllowed(channelId, config) {
+export function assertChannelAllowed(channelId, config) {
   if (config.allowedChannels.has(channelId)) return;
   const suffix = config.allowedChannels.size === 0 ? ' PUBLISH_ALLOWED_CHANNELS is empty.' : '';
   throw httpError(403, 'channel_not_allowed', `Channel ${channelId} is not in PUBLISH_ALLOWED_CHANNELS.${suffix}`);
