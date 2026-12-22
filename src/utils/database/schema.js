@@ -173,6 +173,29 @@ export const tableStatements = [
         expires_at TIMESTAMP,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.intraday_xml_sessions} (
+        session_date DATE PRIMARY KEY,
+        filename VARCHAR(128) NOT NULL,
+        xml_content TEXT NOT NULL,
+        summary_filename VARCHAR(128),
+        summary_content TEXT,
+        channel_id VARCHAR(20),
+        message_id VARCHAR(20),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.intraday_xml_downloads} (
+        id SERIAL PRIMARY KEY,
+        session_date DATE NOT NULL REFERENCES ${t.intraday_xml_sessions}(session_date) ON DELETE CASCADE,
+        discord_user_id VARCHAR(20) NOT NULL,
+        discord_username VARCHAR(100) NOT NULL,
+        discord_display_name VARCHAR(100),
+        channel_id VARCHAR(20),
+        message_id VARCHAR(20),
+        downloaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
 ];
 
 export const indexStatements = [
@@ -194,6 +217,10 @@ export const indexStatements = [
     `CREATE INDEX IF NOT EXISTS idx_verification_audit_created_at ON ${t.verification_audit}(created_at)`,
     `CREATE INDEX IF NOT EXISTS idx_temp_data_expires_at ON ${t.temp_data}(expires_at)`,
     `CREATE INDEX IF NOT EXISTS idx_cache_data_expires_at ON ${t.cache_data}(expires_at)`,
+    `CREATE INDEX IF NOT EXISTS idx_intraday_xml_sessions_created_at ON ${t.intraday_xml_sessions}(created_at)`,
+    `CREATE INDEX IF NOT EXISTS idx_intraday_xml_downloads_session_date ON ${t.intraday_xml_downloads}(session_date)`,
+    `CREATE INDEX IF NOT EXISTS idx_intraday_xml_downloads_user_id ON ${t.intraday_xml_downloads}(discord_user_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_intraday_xml_downloads_downloaded_at ON ${t.intraday_xml_downloads}(downloaded_at)`,
 ];
 
 export const UPDATE_TIMESTAMP_FUNCTION = `
@@ -224,4 +251,5 @@ export const triggerDefinitions = [
     { name: 'update_giveaways_updated_at', table: t.giveaways },
     { name: 'update_tickets_updated_at', table: t.tickets },
     { name: 'update_afk_status_updated_at', table: t.afk_status },
+    { name: 'update_intraday_xml_sessions_updated_at', table: t.intraday_xml_sessions },
 ];
