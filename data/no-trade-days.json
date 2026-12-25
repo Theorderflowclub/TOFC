@@ -10,11 +10,6 @@
     "reason": "Early close"
   },
   {
-    "date": "2026-12-04",
-    "status": "NO-TRADE",
-    "reason": "NFP"
-  },
-  {
     "date": "2026-12-09",
     "status": "NO-TRADE",
     "reason": "FOMC"
@@ -22,7 +17,7 @@
   {
     "date": "2026-12-10",
     "status": "NO-TRADE",
-    "reason": "CPI"
+    "reason": "CPI (day after FOMC)"
   },
   {
     "date": "2026-12-18",
@@ -45,16 +40,6 @@
     "reason": "New Year"
   },
   {
-    "date": "2027-01-08",
-    "status": "NO-TRADE",
-    "reason": "NFP"
-  },
-  {
-    "date": "2027-01-13",
-    "status": "NO-TRADE",
-    "reason": "CPI"
-  },
-  {
     "date": "2027-01-15",
     "status": "NO-TRADE",
     "reason": "Monthly OpEx"
@@ -68,16 +53,6 @@
     "date": "2027-01-27",
     "status": "NO-TRADE",
     "reason": "FOMC"
-  },
-  {
-    "date": "2027-02-05",
-    "status": "NO-TRADE",
-    "reason": "NFP"
-  },
-  {
-    "date": "2027-02-11",
-    "status": "NO-TRADE",
-    "reason": "CPI"
   },
   {
     "date": "2027-02-15",
@@ -95,16 +70,6 @@
     "reason": "Monthly OpEx"
   },
   {
-    "date": "2027-03-05",
-    "status": "NO-TRADE",
-    "reason": "NFP"
-  },
-  {
-    "date": "2027-03-10",
-    "status": "NO-TRADE",
-    "reason": "CPI"
-  },
-  {
     "date": "2027-03-17",
     "status": "NO-TRADE",
     "reason": "FOMC + VIX exp"
@@ -120,16 +85,6 @@
     "reason": "Good Friday"
   },
   {
-    "date": "2027-04-02",
-    "status": "NO-TRADE",
-    "reason": "NFP"
-  },
-  {
-    "date": "2027-04-13",
-    "status": "NO-TRADE",
-    "reason": "CPI"
-  },
-  {
     "date": "2027-04-16",
     "status": "NO-TRADE",
     "reason": "Monthly OpEx"
@@ -138,16 +93,6 @@
     "date": "2027-04-28",
     "status": "NO-TRADE",
     "reason": "FOMC"
-  },
-  {
-    "date": "2027-05-07",
-    "status": "NO-TRADE",
-    "reason": "NFP"
-  },
-  {
-    "date": "2027-05-12",
-    "status": "NO-TRADE",
-    "reason": "CPI"
   },
   {
     "date": "2027-05-21",
@@ -160,11 +105,6 @@
     "reason": "Memorial Day"
   },
   {
-    "date": "2027-06-04",
-    "status": "NO-TRADE",
-    "reason": "NFP"
-  },
-  {
     "date": "2027-06-09",
     "status": "NO-TRADE",
     "reason": "FOMC"
@@ -172,7 +112,7 @@
   {
     "date": "2027-06-10",
     "status": "NO-TRADE",
-    "reason": "CPI"
+    "reason": "CPI (day after FOMC)"
   },
   {
     "date": "2027-06-17",

@@ -5,7 +5,7 @@ import test from 'node:test';
 import { createWebApp } from '../src/http/createWebApp.js';
 import { createNoTradeDaysHandler } from '../src/http/noTradeDays.js';
 import {
-  ALERTS_CHANNEL_ID,
+  DAILY_ALERTS_CHANNEL_ID,
   CALENDAR_FETCH_LIMIT,
   calendarSignal,
   createNoTradeStore,
@@ -21,39 +21,27 @@ const BOT = 'bot';
 const RULEBOOK = [
   'CLOSED 2026-11-26 Thanksgiving',
   'NO-TRADE 2026-11-27 Early close',
-  'NO-TRADE 2026-12-04 NFP',
   'NO-TRADE 2026-12-09 FOMC',
-  'NO-TRADE 2026-12-10 CPI',
+  'NO-TRADE 2026-12-10 CPI (day after FOMC)',
   'NO-TRADE 2026-12-18 Quarterly witching',
   'NO-TRADE 2026-12-24 Early close',
   'CLOSED 2026-12-25 Christmas',
   'CLOSED 2027-01-01 New Year',
-  'NO-TRADE 2027-01-08 NFP',
-  'NO-TRADE 2027-01-13 CPI',
   'NO-TRADE 2027-01-15 Monthly OpEx',
   'CLOSED 2027-01-18 MLK',
   'NO-TRADE 2027-01-27 FOMC',
-  'NO-TRADE 2027-02-05 NFP',
-  'NO-TRADE 2027-02-11 CPI',
   'CLOSED 2027-02-15 Presidents Day',
   'NO-TRADE 2027-02-17 VIX + FOMC minutes',
   'NO-TRADE 2027-02-19 Monthly OpEx',
-  'NO-TRADE 2027-03-05 NFP',
-  'NO-TRADE 2027-03-10 CPI',
   'NO-TRADE 2027-03-17 FOMC + VIX exp',
   'NO-TRADE 2027-03-19 Quarterly witching',
   'CLOSED 2027-03-26 Good Friday',
-  'NO-TRADE 2027-04-02 NFP',
-  'NO-TRADE 2027-04-13 CPI',
   'NO-TRADE 2027-04-16 Monthly OpEx',
   'NO-TRADE 2027-04-28 FOMC',
-  'NO-TRADE 2027-05-07 NFP',
-  'NO-TRADE 2027-05-12 CPI',
   'NO-TRADE 2027-05-21 Monthly OpEx',
   'CLOSED 2027-05-31 Memorial Day',
-  'NO-TRADE 2027-06-04 NFP',
   'NO-TRADE 2027-06-09 FOMC',
-  'NO-TRADE 2027-06-10 CPI',
+  'NO-TRADE 2027-06-10 CPI (day after FOMC)',
   'NO-TRADE 2027-06-17 Quarterly witching',
   'CLOSED 2027-06-18 Juneteenth observed',
   'CLOSED 2027-07-05 Independence Day observed',
@@ -109,7 +97,7 @@ function throwingClient(messageText = 'discord down') {
 test('the rulebook file is exactly the owner list', () => {
   const raw = JSON.parse(readFileSync(new URL('../data/no-trade-days.json', import.meta.url), 'utf8'));
   const expected = parseRulebook(RULEBOOK);
-  assert.equal(expected.length, 44);
+  assert.equal(expected.length, 32);
   for (const row of raw) {
     assert.deepEqual(Object.keys(row).sort(), ['date', 'reason', 'status']);
   }
@@ -137,6 +125,42 @@ test('New York dates roll at local midnight, including across UTC midnight and b
   for (const [instant, iso] of cases) {
     assert.equal(nyDateParts(new Date(instant)).iso, iso, instant);
   }
+});
+
+test('standalone CPI and NFP days still send, and CPI stacked on FOMC still skips', () => {
+  const standalone = [
+    '2026-12-04T15:00:00.000Z', // NFP
+    '2027-01-08T15:00:00.000Z', // NFP
+    '2027-01-13T15:00:00.000Z', // CPI
+    '2027-02-05T15:00:00.000Z', // NFP
+    '2027-02-11T15:00:00.000Z', // CPI
+    '2027-03-05T15:00:00.000Z', // NFP
+    '2027-03-10T15:00:00.000Z', // CPI
+    '2027-04-02T15:00:00.000Z', // NFP
+    '2027-04-13T15:00:00.000Z', // CPI
+    '2027-05-07T15:00:00.000Z', // NFP
+    '2027-05-12T15:00:00.000Z', // CPI
+    '2027-06-04T15:00:00.000Z', // NFP
+  ];
+  for (const instant of standalone) {
+    const decision = listedDecision(instant);
+    assert.equal(decision.skip, false, instant);
+  }
+
+  const decemberCpi = listedDecision('2026-12-10T15:00:00.000Z');
+  assert.equal(decemberCpi.skip, true);
+  assert.equal(decemberCpi.date, '2026-12-10');
+  assert.equal(decemberCpi.status, 'NO-TRADE');
+  assert.equal(decemberCpi.reason, 'CPI (day after FOMC)');
+
+  const juneCpi = listedDecision('2027-06-10T15:00:00.000Z');
+  assert.equal(juneCpi.skip, true);
+  assert.equal(juneCpi.date, '2027-06-10');
+  assert.equal(juneCpi.reason, 'CPI (day after FOMC)');
+
+  const fomc = listedDecision('2027-06-09T15:00:00.000Z');
+  assert.equal(fomc.skip, true);
+  assert.equal(fomc.reason, 'FOMC');
 });
 
 test('listed NO-TRADE and CLOSED days skip, and the lookup uses the New York date', () => {
@@ -464,11 +488,11 @@ test('runtime mark and unmark change NO-TRADE days and leave CLOSED days in plac
   assert.equal(added.reason, 'halt');
   assert.equal(added.source, 'override');
 
-  const unmarked = store.unmark('2026-12-04', entries);
+  const unmarked = store.unmark('2026-12-09', entries);
   assert.equal(unmarked.ok, true);
   assert.equal(unmarked.listed, null);
   const cleared = decideSkip({
-    now: new Date('2026-12-04T15:00:00.000Z'),
+    now: new Date('2026-12-09T15:00:00.000Z'),
     entries,
     overrides: store.overrides,
     calendar: { failed: true },
@@ -476,15 +500,15 @@ test('runtime mark and unmark change NO-TRADE days and leave CLOSED days in plac
   assert.equal(cleared.skip, false);
 
   const calendarStillSkips = decideSkip({
-    now: new Date('2026-12-04T15:00:00.000Z'),
+    now: new Date('2026-12-09T15:00:00.000Z'),
     entries,
     overrides: store.overrides,
     calendar: {
       failed: false,
       botId: BOT,
       messages: [message({
-        title: '📅 Friday Dec 4 · 🔴 NO-TRADE: NFP',
-        at: '2026-12-04T14:00:00.000Z',
+        title: '📅 Wednesday Dec 9 · 🔴 NO-TRADE: FOMC',
+        at: '2026-12-09T14:00:00.000Z',
       })],
     },
   });
@@ -545,8 +569,8 @@ test('scheduled pings are not sent on a skip day and the alerts channel is the o
   assert.equal(decision.skip, true);
   assert.equal(decision.source, 'calendar');
   assert.deepEqual(sends, []);
-  assert.deepEqual(seen, [ALERTS_CHANNEL_ID, { limit: CALENDAR_FETCH_LIMIT }]);
-  assert.equal(ALERTS_CHANNEL_ID, '1564051322485870803');
+  assert.deepEqual(seen, [DAILY_ALERTS_CHANNEL_ID, { limit: CALENDAR_FETCH_LIMIT }]);
+  assert.equal(DAILY_ALERTS_CHANNEL_ID, '1576563509876236499');
   assert.equal(CALENDAR_FETCH_LIMIT, 100);
   assert.deepEqual(lines, [
     'Skipping scheduled daily check-in on 2026-11-30 (NO-TRADE: surprise halt) source=calendar',
@@ -728,11 +752,11 @@ test('the no-trade endpoint uses the publish secret and updates the shared in-me
       assert.equal(holiday.status, 'CLOSED');
       assert.equal(holiday.reason, 'Thanksgiving');
 
-      const unmarked = await post(base, { date: '2026-12-04', action: 'unmark' });
+      const unmarked = await post(base, { date: '2026-12-09', action: 'unmark' });
       assert.equal(unmarked.response.status, 200);
       assert.equal(unmarked.json.status, null);
       const cleared = decideSkip({
-        now: new Date('2026-12-04T16:00:00.000Z'),
+        now: new Date('2026-12-09T16:00:00.000Z'),
         entries: loadNoTradeDays(),
         overrides: store.overrides,
         calendar: { failed: true },

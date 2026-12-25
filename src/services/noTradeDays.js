@@ -4,13 +4,15 @@ import { fileURLToPath } from 'node:url';
 import { logger } from '../utils/logger.js';
 
 // Weekday session pings skip when today's New York date is NO-TRADE or CLOSED.
-// data/no-trade-days.json is the primary source. The alerts-channel calendar is
+// data/no-trade-days.json is the primary source. The daily alerts calendar is
 // a backup, and a failed read of that channel leaves the JSON list in charge.
 // During US/EU daylight-saving mismatch the calendar post can land after the
 // 9:00 New York ping, so the file has to carry those dates on its own.
+// Standalone CPI and NFP days are morning blackouts, so they stay off this list
+// unless another no-trade rule also applies that day or the day before.
 
 export const NY_TIMEZONE = 'America/New_York';
-export const ALERTS_CHANNEL_ID = '1564051322485870803';
+export const DAILY_ALERTS_CHANNEL_ID = '1576563509876236499';
 export const CALENDAR_FETCH_LIMIT = 100;
 const TOFC_GUILD_ID = '1126304434901749761';
 
@@ -339,7 +341,7 @@ async function readCalendar(client) {
   const botId = client?.user?.id;
   if (!botId) throw new Error('bot user is not available');
   if (typeof client?.channels?.fetch !== 'function') throw new Error('channel lookup is not available');
-  const channel = await client.channels.fetch(ALERTS_CHANNEL_ID);
+  const channel = await client.channels.fetch(DAILY_ALERTS_CHANNEL_ID);
   if (!channel || typeof channel.messages?.fetch !== 'function') {
     throw new Error('alerts channel is not readable');
   }
