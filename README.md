@@ -272,7 +272,7 @@ After merging, set these on the Railway service and restart (a new deploy also r
 
 ```env
 PUBLISH_SECRET=<openssl rand -hex 32>
-PUBLISH_ALLOWED_CHANNELS=1564051322485870803,1566110195938107643,1129232583503384618
+PUBLISH_ALLOWED_CHANNELS=1564051322485870803,1566110195938107643,1129232583503384618,1515409551183052882
 ```
 
 | Variable | Purpose |
@@ -287,6 +287,7 @@ Suggested allowlist (not applied automatically):
 | TOFC alerts | `1564051322485870803` |
 | Best weekly traders | `1566110195938107643` |
 | Announcements | `1129232583503384618` |
+| Premium announcements | `1515409551183052882` |
 
 Posts are only delivered in guild `1126304434901749761`. The bot needs **View Channel**, **Send Messages**, **Embed Links**, and **Attach Files** in each target channel. Pinging `@everyone` also needs **Mention Everyone**.
 
@@ -309,9 +310,9 @@ curl -sS -X POST "$BASE_URL/internal/publish" \
   }'
 ```
 
-### Multipart (image plus an embed that uses it)
+### Multipart (image or PDF plus an embed that uses it)
 
-`channelId` is required. `content`, `embeds`, and `mentionEveryone` are optional. Attach up to 10 images with the field name `file` (any file field name is accepted). `embeds` is a JSON array. An embed image can reference an upload with `attachment://filename`. The filename must match the uploaded file exactly.
+`channelId` is required. `content`, `embeds`, and `mentionEveryone` are optional. Attach up to 10 files with the field name `file` (any file field name is accepted). Allowed files are PNG, JPEG, GIF, WebP, and PDF. `embeds` is a JSON array. An embed image can reference an upload with `attachment://filename`. The filename must match the uploaded file exactly.
 
 ```bash
 curl -sS -X POST "$BASE_URL/internal/publish" \
@@ -322,6 +323,18 @@ curl -sS -X POST "$BASE_URL/internal/publish" \
   -F 'embeds=[{"title":"Sunday news","description":"Levels for the week are in.","image":{"url":"attachment://levels.png"},"color":"#336699"}]' \
   -F "file=@levels.png;type=image/png"
 ```
+
+A weekly member report can attach a PDF the same way:
+
+```bash
+curl -sS -X POST "$BASE_URL/internal/publish" \
+  -H "Authorization: Bearer $PUBLISH_SECRET" \
+  -F "channelId=1515409551183052882" \
+  -F "content=Weekly member report is attached." \
+  -F "file=@weekly-report.pdf;type=application/pdf"
+```
+
+Before posting weekly PDFs to premium announcements, verify that `1515409551183052882` is included in Railway's `PUBLISH_ALLOWED_CHANNELS` value.
 
 A successful response is `201` JSON. If the connection drops after Discord accepts the message, a retry can post a second copy. Wait for this response, or check the channel, before sending the same post again.
 
@@ -350,15 +363,15 @@ Errors are JSON `{ "error", "message" }`. `429` responses include `Retry-After` 
 | 400 | `invalid_message` | Content is too long, or Discord rejected the payload (`50035`). |
 | 400 | `invalid_embed` | An embed is the wrong shape or over Discord's limits. |
 | 400 | `invalid_mention_everyone` | `mentionEveryone` is not `true` or `false`. |
-| 400 | `empty_message` | No content, embed, or image. |
-| 400 | `unsupported_file_type` | A file is not PNG, JPEG, GIF, or WebP. |
-| 400 | `file_type_mismatch` | The extension does not match the image bytes. |
+| 400 | `empty_message` | No content, embed, or file. |
+| 400 | `unsupported_file_type` | A file is not PNG, JPEG, GIF, WebP, or PDF. |
+| 400 | `file_type_mismatch` | The extension does not match the file bytes. |
 | 400 | `invalid_filename` / `duplicate_filename` | Filename missing, unsafe, or repeated. |
 | 400 | `missing_attachment` | `attachment://name` does not match an uploaded file. |
 | 400 | `duplicate_field` / `too_many_fields` | The same text field was repeated, or there are too many fields. |
-| 400 | `too_many_files` | More than 10 images. |
+| 400 | `too_many_files` | More than 10 files. |
 | 400 | `channel_not_text` | That channel cannot receive messages. |
-| 413 | `payload_too_large` | JSON, one image, or the combined upload is too large. |
+| 413 | `payload_too_large` | JSON, one file, or the combined upload is too large. |
 | 415 | `unsupported_media_type` | Content-Type is not JSON or multipart. |
 | 429 | `rate_limited` | More than 10 authorized requests per minute from one IP (invalid payloads count), 30 per minute overall, or 20 bad tokens per minute from one IP. |
 | 429 | `discord_rate_limited` | Discord rate limited the bot. |
@@ -367,7 +380,7 @@ Errors are JSON `{ "error", "message" }`. `429` responses include `Retry-After` 
 
 The existing app-wide limiter can also return `429` with `{ "error": "Too many requests" }` (100 requests per 15 minutes per connecting IP). That shape is older and is not specific to publish.
 
-Limits, matching Discord's create-message caps: content 2000 characters, 10 embeds and 6000 embed characters combined, 10 images, 20 MiB per image, 25 MiB combined. JSON bodies are limited to 128 KiB. Only PNG, JPEG, GIF, and WebP are accepted, checked from the file bytes. `https` image URLs inside an embed are rendered by Discord. This endpoint does not download them. Upload the bytes and use `attachment://filename` when the bot should host the image.
+Limits, matching Discord's create-message caps: content 2000 characters, 10 embeds and 6000 embed characters combined, 10 files, 20 MiB per file, 25 MiB combined. JSON bodies are limited to 128 KiB. Only PNG, JPEG, GIF, WebP, and PDF are accepted, checked from the file bytes. `https` image URLs inside an embed are rendered by Discord. This endpoint does not download them. Upload the bytes and use `attachment://filename` when the bot should host the image.
 
 Each accepted publish and each rejection is logged without the bearer secret, the Discord token, or the message text. Successful lines look like `Publish posted messageId=... channelId=...`. They are written at warn level so they still show when `LOG_LEVEL=warn`.
 
