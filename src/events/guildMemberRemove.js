@@ -6,6 +6,7 @@ import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { getServerCounters, updateCounter } from '../services/serverstatsService.js';
 import { getGuildBirthdays, deleteBirthday } from '../utils/database.js';
 import { deleteUserLevelData } from '../services/leveling/leveling.js';
+import { handleLegendsMemberLeave } from '../services/legendsLogService.js';
 import { logger } from '../utils/logger.js';
 
 export default {
@@ -15,6 +16,12 @@ export default {
   async execute(member) {
     try {
         const { guild, user } = member;
+
+        try {
+            await handleLegendsMemberLeave(member);
+        } catch (error) {
+            logger.debug('Error updating Hall of Fame after member leave:', error);
+        }
         
         const welcomeConfig = await getWelcomeConfig(member.client, guild.id);
         
