@@ -25,6 +25,8 @@ const GIF = Buffer.from('GIF89aHELLO', 'ascii');
 const WEBP = Buffer.alloc(12);
 WEBP.write('RIFF', 0);
 WEBP.write('WEBP', 8);
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n', 'ascii');
+const SPOOFED_PDF = Buffer.from('not a pdf, just text pretending to be one', 'ascii');
 
 function enabledConfig(channels = [ALERTS], secret = SECRET) {
   return {
@@ -483,7 +485,29 @@ test('multipart posts an image the embed can reference', async () => {
   assert.equal(fixture.lines.join('\n').includes(SECRET), false);
 });
 
-test('uploads that are not images, or that disagree with their extension, are rejected', async () => {
+test('multipart posts a PDF report with the summary message', async () => {
+  const fixture = createFixture();
+  await withServer(handlerApp(fixture.handler), async (base) => {
+    const form = new FormData();
+    form.set('channelId', ALERTS);
+    form.set('content', 'Weekly member report is attached.');
+    form.append('file', new Blob([PDF], { type: 'application/pdf' }), 'weekly-report.pdf');
+    form.append('file', new Blob([PNG], { type: 'image/png' }), 'cover.png');
+    const { response, json } = await postForm(base, form);
+    assert.equal(response.status, 201, JSON.stringify(json));
+    assert.equal(json.url, jumpUrl(TOFC_GUILD_ID, ALERTS, MESSAGE_ID));
+  });
+  const payload = fixture.calls.send[0];
+  assert.equal(payload.content, 'Weekly member report is attached.');
+  assert.deepEqual(payload.files.map((file) => file.name), ['weekly-report.pdf', 'cover.png']);
+  assert.equal(payload.files[0].contentType, 'application/pdf');
+  assert.ok(payload.files[0].attachment.equals(PDF));
+  assert.equal(payload.files[1].contentType, 'image/png');
+  assert.ok(payload.files[1].attachment.equals(PNG));
+  assert.equal(fixture.lines.join('\n').includes(SECRET), false);
+});
+
+test('uploads that are not images or PDFs, or that disagree with their extension, are rejected', async () => {
   const fixture = createFixture();
   await withServer(handlerApp(fixture.handler), async (base) => {
     const text = new FormData();
@@ -493,6 +517,40 @@ test('uploads that are not images, or that disagree with their extension, are re
     const disguised = await postForm(base, text);
     assert.equal(disguised.response.status, 400);
     assert.equal(disguised.json.error, 'unsupported_file_type');
+    assert.match(disguised.json.message, /PNG, JPEG, GIF, WebP, and PDF/);
+
+    const spoofedPdf = new FormData();
+    spoofedPdf.set('channelId', ALERTS);
+    spoofedPdf.set('content', 'hi');
+    spoofedPdf.append('file', new Blob([SPOOFED_PDF], { type: 'application/pdf' }), 'weekly-report.pdf');
+    const fakePdf = await postForm(base, spoofedPdf);
+    assert.equal(fakePdf.response.status, 400);
+    assert.equal(fakePdf.json.error, 'unsupported_file_type');
+    assert.match(fakePdf.json.message, /PNG, JPEG, GIF, WebP, and PDF/);
+
+    const binary = new FormData();
+    binary.set('channelId', ALERTS);
+    binary.set('content', 'hi');
+    binary.append('file', new Blob([Buffer.from([0x00, 0x01, 0x02, 0x03, 0xff])], { type: 'application/octet-stream' }), 'payload.bin');
+    const unsupported = await postForm(base, binary);
+    assert.equal(unsupported.response.status, 400);
+    assert.equal(unsupported.json.error, 'unsupported_file_type');
+
+    const pdfWrongExt = new FormData();
+    pdfWrongExt.set('channelId', ALERTS);
+    pdfWrongExt.set('content', 'hi');
+    pdfWrongExt.append('file', new Blob([PDF], { type: 'application/pdf' }), 'weekly-report.png');
+    const pdfMismatch = await postForm(base, pdfWrongExt);
+    assert.equal(pdfMismatch.response.status, 400);
+    assert.equal(pdfMismatch.json.error, 'file_type_mismatch');
+
+    const imageNamedPdf = new FormData();
+    imageNamedPdf.set('channelId', ALERTS);
+    imageNamedPdf.set('content', 'hi');
+    imageNamedPdf.append('file', new Blob([PNG], { type: 'application/pdf' }), 'chart.pdf');
+    const imageMismatch = await postForm(base, imageNamedPdf);
+    assert.equal(imageMismatch.response.status, 400);
+    assert.equal(imageMismatch.json.error, 'file_type_mismatch');
 
     const mismatch = new FormData();
     mismatch.set('channelId', ALERTS);

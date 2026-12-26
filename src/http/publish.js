@@ -15,7 +15,9 @@ const EXT_BY_MIME = {
   'image/jpeg': ['.jpg', '.jpeg'],
   'image/gif': ['.gif'],
   'image/webp': ['.webp'],
+  'application/pdf': ['.pdf'],
 };
+const ALLOWED_FILE_TYPES = 'PNG, JPEG, GIF, WebP, and PDF';
 
 export const DEFAULT_LIMITS = Object.freeze({
   maxFiles: 10,
@@ -423,7 +425,7 @@ function normalizeEmbeds(value) {
   return { embeds, attachmentRefs };
 }
 
-function detectImage(buffer) {
+function detectFileType(buffer) {
   if (!Buffer.isBuffer(buffer)) return null;
   if (
     buffer.length >= 8 &&
@@ -452,19 +454,22 @@ function detectImage(buffer) {
   ) {
     return 'image/webp';
   }
+  if (buffer.length >= 5 && buffer.subarray(0, 5).toString('ascii') === '%PDF-') {
+    return 'application/pdf';
+  }
   return null;
 }
 
 function validateFilename(filename, mime) {
   if (typeof filename !== 'string' || !filename.trim()) {
-    throw httpError(400, 'invalid_filename', 'Each image needs a filename.');
+    throw httpError(400, 'invalid_filename', 'Each file needs a filename.');
   }
   if (/[\\/]/.test(filename)) {
-    throw httpError(400, 'invalid_filename', 'Image filenames cannot include a directory.');
+    throw httpError(400, 'invalid_filename', 'Filenames cannot include a directory.');
   }
   const base = path.basename(filename).trim();
   if (!base || base === '.' || base === '..' || base.length > 128) {
-    throw httpError(400, 'invalid_filename', 'Image filenames must be 1-128 characters.');
+    throw httpError(400, 'invalid_filename', 'Filenames must be 1-128 characters.');
   }
   if (!/^[\p{L}\p{N}._\- ()]+$/u.test(base)) {
     throw httpError(400, 'invalid_filename', `Filename "${base.slice(0, 64)}" has unsupported characters.`);
@@ -475,7 +480,7 @@ function validateFilename(filename, mime) {
     throw httpError(
       400,
       'file_type_mismatch',
-      `File "${base}" is a ${mime} image and needs a ${expected.join(' or ')} extension.`,
+      `File "${base}" is ${mime} and needs a ${expected.join(' or ')} extension.`,
     );
   }
   return base;
@@ -483,7 +488,7 @@ function validateFilename(filename, mime) {
 
 function prepareFiles(rawFiles, limits) {
   if (rawFiles.length > limits.maxFiles) {
-    throw httpError(400, 'too_many_files', `At most ${limits.maxFiles} images can be attached.`);
+    throw httpError(400, 'too_many_files', `At most ${limits.maxFiles} files can be attached.`);
   }
   const names = new Set();
   let total = 0;
@@ -494,13 +499,13 @@ function prepareFiles(rawFiles, limits) {
       throw httpError(
         413,
         'payload_too_large',
-        `Each image must be at most ${limits.maxFileBytes} bytes, and the images combined must be at most ${limits.maxTotalBytes} bytes.`,
+        `Each file must be at most ${limits.maxFileBytes} bytes, and the files combined must be at most ${limits.maxTotalBytes} bytes.`,
       );
     }
-    const mime = detectImage(raw.buffer);
+    const mime = detectFileType(raw.buffer);
     if (!mime) {
       const label = raw.filename ? `"${String(raw.filename).slice(0, 64)}"` : 'an uploaded file';
-      throw httpError(400, 'unsupported_file_type', `Only PNG, JPEG, GIF, and WebP images are allowed (${label}).`);
+      throw httpError(400, 'unsupported_file_type', `Only ${ALLOWED_FILE_TYPES} files are allowed (${label}).`);
     }
     const name = validateFilename(raw.filename, mime);
     if (names.has(name)) {
@@ -645,7 +650,7 @@ function parseMultipart(req, limits) {
           fail(httpError(
             413,
             'payload_too_large',
-            `Combined images must be at most ${limits.maxTotalBytes} bytes.`,
+            `Combined files must be at most ${limits.maxTotalBytes} bytes.`,
           ));
           return;
         }
@@ -662,7 +667,7 @@ function parseMultipart(req, limits) {
         if (settled) return;
         const buffer = Buffer.concat(chunks);
         if (truncated || buffer.length > limits.maxFileBytes) {
-          fail(httpError(413, 'payload_too_large', `Each image must be at most ${limits.maxFileBytes} bytes.`));
+          fail(httpError(413, 'payload_too_large', `Each file must be at most ${limits.maxFileBytes} bytes.`));
           return;
         }
         files[index] = {
@@ -675,7 +680,7 @@ function parseMultipart(req, limits) {
     });
 
     busboy.on('filesLimit', () => {
-      fail(httpError(400, 'too_many_files', `At most ${limits.maxFiles} images can be attached.`));
+      fail(httpError(400, 'too_many_files', `At most ${limits.maxFiles} files can be attached.`));
     });
     busboy.on('fieldsLimit', () => {
       fail(httpError(400, 'too_many_fields', 'Too many form fields.'));
@@ -703,7 +708,7 @@ function normalizePayload(input, limits) {
   const files = prepareFiles(input.files || [], limits);
   assertAttachmentsExist(attachmentRefs, files);
   if (!content && embeds.length === 0 && files.length === 0) {
-    throw httpError(400, 'empty_message', 'Send content, an embed, or an image.');
+    throw httpError(400, 'empty_message', 'Send content, an embed, or a file.');
   }
   return { channelId, content, embeds, files, mentionEveryone };
 }
